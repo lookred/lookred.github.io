@@ -116,6 +116,14 @@
   .badge.soon{background:#fdf0e8; color:var(--expense);}
   .badge.far{background:#eef1f4; color:var(--muted);}
 
+  /* ---------- синхронизация ---------- */
+  .sdot{display:inline-block; width:8px; height:8px; border-radius:50%; background:#c3cad1; margin-left:6px; vertical-align:1px;}
+  .sdot.ok{background:#16a34a;} .sdot.err{background:#dc2626;} .sdot.off{background:#c3cad1;} .sdot.busy{background:#d97706;}
+  #syncOverlay{position:fixed; inset:0; background:rgba(20,24,28,.45); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px;}
+  .sync-panel{background:var(--card); border-radius:12px; padding:20px; width:100%; max-width:440px; max-height:90vh; overflow-y:auto;}
+  .sync-panel h2{font-size:16px; margin-bottom:8px;}
+  #syncStatus.ok{color:var(--income);} #syncStatus.err{color:var(--danger);} #syncStatus.muted{color:var(--muted);}
+
   @media (max-width:900px){
     .two-col, .charts-grid{grid-template-columns:1fr;}
     .summary{grid-template-columns:repeat(2,1fr);}
@@ -169,6 +177,7 @@
         <button id="exportBtn" title="Сохранить все данные в JSON-файл">Экспорт</button>
         <button id="importBtn" title="Загрузить данные из JSON-файла">Импорт</button>
         <input type="file" id="importInput" accept="application/json,.json" hidden>
+        <button id="syncBtn" title="Синхронизация между устройствами">Синхр.<span id="syncDot" class="sdot"></span></button>
         <button id="resetBtn" class="danger" title="Удалить все данные">Сброс</button>
       </div>
     </div>
@@ -315,6 +324,32 @@
   </main>
 </div>
 
+<!-- ==================== панель синхронизации ==================== -->
+<div id="syncOverlay" hidden>
+  <div class="sync-panel">
+    <h2>Синхронизация между устройствами</h2>
+    <p class="muted small" style="margin-bottom:12px;">Данные хранятся в JSON-файле в вашем репозитории GitHub и автоматически подтягиваются на все устройства, где введён токен. Изменения с разных устройств объединяются: ничего не затирается.</p>
+    <label>Токен GitHub (права <b>repo</b>)
+      <input id="syncToken" type="password" placeholder="ghp_..." autocomplete="off">
+    </label>
+    <label>Владелец репозитория
+      <input id="syncOwner" type="text" autocomplete="off">
+    </label>
+    <label>Репозиторий (приватный — данные не публикуются)
+      <input id="syncRepo" type="text" autocomplete="off">
+    </label>
+    <label>Путь к файлу данных
+      <input id="syncPath" type="text" autocomplete="off">
+    </label>
+    <div class="form-actions" style="flex-wrap:wrap;">
+      <button type="button" class="primary" id="syncSave">Сохранить</button>
+      <button type="button" id="syncNow">Синхронизировать сейчас</button>
+      <button type="button" id="syncClose">Закрыть</button>
+    </div>
+    <div id="syncStatus" class="small" style="margin-top:10px;"></div>
+  </div>
+</div>
+
 <script>
 'use strict';
 /* ==================== состояние и хранение ==================== */
@@ -339,7 +374,7 @@ const DEFAULT_CATEGORIES = [
 const PALETTE = ['#0ea5e9','#a855f7','#f43f5e','#22c55e','#f97316','#14b8a6','#e11d48','#65a30d','#d946ef','#0284c7'];
 
 function defaultState(){
-  return { categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)), transactions: [], budgets: {}, planned: [] };
+  return { categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)), transactions: [], budgets: {}, planned: [], tomb: {}, meta: {u: 0} };
 }
 function loadState(){
   try{
@@ -352,12 +387,24 @@ function loadState(){
       transactions: s.transactions,
       budgets: (s.budgets && typeof s.budgets === 'object') ? s.budgets : {},
       planned: Array.isArray(s.planned) ? s.planned : [],
+      tomb: (s.tomb && typeof s.tomb === 'object') ? s.tomb : {},
+      meta: (s.meta && typeof s.meta.u === 'number') ? s.meta : {u: 0},
     };
   }catch(e){ return defaultState(); }
 }
-function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function normalizeState(){
+  for(const k of Object.keys(state.budgets)){
+    if(typeof state.budgets[k] === 'number') state.budgets[k] = {v: state.budgets[k], u: 0};
+  }
+}
+function saveState(){
+  state.meta.u = Date.now();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  scheduleSync();
+}
 
 let state = loadState();
+normalizeState();
 let viewMonth = monthKey(new Date());   // 'YYYY-MM'
 let formType = 'expense';               // тип в форме операции
 let editingId = null;                   // редактируемая операция
@@ -467,6 +514,7 @@ function deleteCategory(id){
   state.transactions.forEach(t => { if(t.categoryId === id) t.categoryId = fb ? fb.id : t.categoryId; });
   state.planned.forEach(p => { if(p.categoryId === id) p.categoryId = fb ? fb.id : p.categoryId; });
   delete state.budgets[id];
+  state.tomb[id] = Date.now();
   state.categories = state.categories.filter(c => c.id !== id);
   saveState(); renderAll();
 }
@@ -516,6 +564,7 @@ function renderTxList(){
     const t = state.transactions.find(x => x.id === b.dataset.del);
     if(t && confirm(`Удалить операцию «${t.comment || catById(t.categoryId)?.name || ''}» на ${fmtMoney(t.amount)}?`)){
       state.transactions = state.transactions.filter(x => x.id !== b.dataset.del);
+      state.tomb[b.dataset.del] = Date.now();
       if(editingId === b.dataset.del) cancelEdit();
       saveState(); renderAll();
     }
@@ -555,7 +604,8 @@ function renderBudgets(){
   let html = '';
   for(const c of cats){
     const spent = tx.filter(t => t.categoryId === c.id && t.type === 'expense').reduce((s,t) => s + t.amount, 0);
-    const limit = state.budgets[c.id] || 0;
+    const bObj = state.budgets[c.id];
+    const limit = bObj ? bObj.v : 0;
     const pct = limit > 0 ? Math.round(spent / limit * 100) : 0;
     html += `<div class="budget-row">
       <div class="budget-top">
@@ -570,10 +620,10 @@ function renderBudgets(){
   els.budgetList.querySelectorAll('[data-budget]').forEach(inp => inp.addEventListener('change', () => {
     const v = parseAmount(inp.value);
     if(v === null){ delete state.budgets[inp.dataset.budget]; }
-    else state.budgets[inp.dataset.budget] = v;
+    else state.budgets[inp.dataset.budget] = {v, u: Date.now()};
     saveState(); renderBudgets();
   }));
-  const totalLimit = cats.reduce((s,c) => s + (state.budgets[c.id] || 0), 0);
+  const totalLimit = cats.reduce((s,c) => s + ((state.budgets[c.id] || {}).v || 0), 0);
   const totalSpent = sumBy(tx, 'expense');
   els.budgetTotal.innerHTML = totalLimit > 0
     ? `Итого бюджет: ${fmtMoney(totalLimit)} · Потрачено: ${fmtMoney(totalSpent)} · Осталось: <b>${fmtMoney(totalLimit - totalSpent)}</b>`
@@ -767,6 +817,7 @@ function renderPlanned(){
   els.plannedList.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => payPlanned(b.dataset.pay)));
   els.plannedList.querySelectorAll('[data-delpl]').forEach(b => b.addEventListener('click', () => {
     if(confirm('Удалить плановый платёж?')){
+      state.tomb[b.dataset.delpl] = Date.now();
       state.planned = state.planned.filter(p => p.id !== b.dataset.delpl);
       saveState(); renderPlanned();
     }
@@ -775,9 +826,9 @@ function renderPlanned(){
 function payPlanned(id){
   const p = state.planned.find(x => x.id === id);
   if(!p) return;
-  state.transactions.push({id: uid(), type:'expense', amount: p.amount, categoryId: p.categoryId, date: todayStr(), comment: p.name});
+  state.transactions.push({id: uid(), type:'expense', amount: p.amount, categoryId: p.categoryId, date: todayStr(), comment: p.name, u: Date.now()});
   if(p.kind === 'once') state.planned = state.planned.filter(x => x.id !== id);
-  else p.next = nextOccurrence(p, addDays(new Date(p.next + 'T00:00:00'), 1));
+  else { p.next = nextOccurrence(p, addDays(new Date(p.next + 'T00:00:00'), 1)); p.u = Date.now(); }
   saveState(); renderAll();
 }
 
@@ -802,12 +853,114 @@ function importData(file){
         transactions: s.transactions,
         budgets: (s.budgets && typeof s.budgets === 'object') ? s.budgets : {},
         planned: Array.isArray(s.planned) ? s.planned : [],
+        tomb: (s.tomb && typeof s.tomb === 'object') ? s.tomb : {},
+        meta: (s.meta && typeof s.meta.u === 'number') ? s.meta : {u: Date.now()},
       };
       saveState(); renderAll();
       alert('Данные успешно импортированы.');
     }catch(e){ alert('Не удалось прочитать файл: это не похоже на корректный бэкап приложения.'); }
   };
   reader.readAsText(file);
+}
+
+/* ==================== синхронизация (GitHub) ==================== */
+const SYNC_CFG_KEY = 'myfinance_sync_cfg_v1';
+const SYNC_META_KEY = 'myfinance_sync_meta_v1';
+const SYNC_DEFAULTS = {token:'', owner:'olegmodin14-coder', repo:'myfinance-sync', path:'data.json', branch:'main', enabled:false};
+function loadJsonKey(k){ try{ const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
+let syncCfg = Object.assign({}, SYNC_DEFAULTS, loadJsonKey(SYNC_CFG_KEY) || {});
+let syncMeta = loadJsonKey(SYNC_META_KEY) || {lastOK: 0, error: ''};
+let syncing = false, syncTimer = null;
+
+function saveSyncCfg(){ localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg)); }
+function saveSyncMeta(){ localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta)); }
+function b64encode(str){ const bytes = new TextEncoder().encode(str); let bin = ''; for(const b of bytes) bin += String.fromCharCode(b); return btoa(bin); }
+function b64decode(b64){ const bin = atob(String(b64).replace(/\n/g, '')); const bytes = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new TextDecoder().decode(bytes); }
+function syncDot(cls, title){ const d = $('syncDot'); d.className = 'sdot ' + cls; d.title = title || ''; }
+function syncStatus(msg, cls){ const el = $('syncStatus'); el.textContent = msg; el.className = 'small ' + (cls || 'muted'); }
+function ghHeaders(){ return {Authorization: 'token ' + syncCfg.token, Accept: 'application/vnd.github+json'}; }
+function ghUrl(){
+  return 'https://api.github.com/repos/' + encodeURIComponent(syncCfg.owner) + '/' + encodeURIComponent(syncCfg.repo) +
+    '/contents/' + syncCfg.path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+}
+async function ghGetFile(){
+  const r = await fetch(ghUrl() + '?ref=' + encodeURIComponent(syncCfg.branch), {headers: ghHeaders()});
+  if(r.status === 404) return null;
+  if(!r.ok) throw new Error('GitHub вернул ошибку ' + r.status + (r.status === 401 ? ' — проверьте токен' : ''));
+  const j = await r.json();
+  return {content: b64decode(j.content), sha: j.sha};
+}
+async function ghPutFile(content, sha){
+  const body = {message: 'finance sync ' + new Date().toISOString(), content: b64encode(content), branch: syncCfg.branch};
+  if(sha) body.sha = sha;
+  const r = await fetch(ghUrl(), {method: 'PUT', headers: Object.assign({'Content-Type': 'application/json'}, ghHeaders()), body: JSON.stringify(body)});
+  if(!r.ok){ let m = 'HTTP ' + r.status; try{ m = (await r.json()).message || m; }catch(e){} throw new Error('Не удалось сохранить файл: ' + m); }
+}
+function recU(r){ return (r && typeof r.u === 'number') ? r.u : 0; }
+function mergeArr(local, remote){
+  const map = new Map();
+  (remote || []).forEach(r => map.set(r.id, r));
+  (local || []).forEach(l => { const r = map.get(l.id); if(!r || recU(l) >= recU(r)) map.set(l.id, l); });
+  return [...map.values()];
+}
+function mergeState(remote){
+  const before = JSON.stringify([state.transactions, state.planned, state.categories, state.budgets, state.tomb]);
+  const tomb = Object.assign({}, remote.tomb || {}, state.tomb || {});
+  state.tomb = tomb;
+  const notTomb = r => !(tomb[r.id] && tomb[r.id] >= recU(r));
+  state.transactions = mergeArr(state.transactions, remote.transactions).filter(notTomb);
+  state.planned = mergeArr(state.planned, remote.planned).filter(notTomb);
+  state.categories = mergeArr(state.categories, remote.categories).filter(notTomb);
+  const rb = (remote.budgets && typeof remote.budgets === 'object') ? remote.budgets : {};
+  const out = {};
+  new Set([...Object.keys(state.budgets || {}), ...Object.keys(rb)]).forEach(k => {
+    if(tomb[k]) return;
+    const l = state.budgets[k], r = rb[k];
+    const ln = (typeof l === 'number') ? {v: l, u: 0} : l;
+    const rn = (typeof r === 'number') ? {v: r, u: 0} : r;
+    if(!rn) out[k] = ln;
+    else if(!ln) out[k] = rn;
+    else out[k] = (recU(ln) >= recU(rn)) ? ln : rn;
+  });
+  state.budgets = out;
+  if(remote.meta && typeof remote.meta.u === 'number') state.meta.u = Math.max(state.meta.u || 0, remote.meta.u);
+  return JSON.stringify([state.transactions, state.planned, state.categories, state.budgets, state.tomb]) !== before;
+}
+async function doSync(manual){
+  if(!syncCfg.token || !syncCfg.enabled || syncing){
+    if(manual && !syncCfg.token) syncStatus('Сначала введите токен.', 'err');
+    return;
+  }
+  syncing = true; syncDot('busy', 'Синхронизация…');
+  try{
+    const remote = await ghGetFile();
+    let changed = false;
+    if(remote && remote.content){
+      try{ changed = mergeState(JSON.parse(remote.content)); }
+      catch(e){ throw new Error('Файл данных повреждён: ' + e.message); }
+    }
+    if(changed || state.meta.u > (syncMeta.lastOK || 0)) await ghPutFile(JSON.stringify(state), remote ? remote.sha : undefined);
+    syncMeta.lastOK = Date.now(); syncMeta.error = ''; saveSyncMeta();
+    syncDot('ok', 'Синхронизировано: ' + new Date().toLocaleString('ru-RU'));
+    if(manual) syncStatus('Синхронизировано: ' + new Date().toLocaleString('ru-RU'), 'ok');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    renderAll();
+  }catch(e){
+    syncMeta.error = String(e.message || e); saveSyncMeta();
+    syncDot('err', syncMeta.error);
+    if(manual) syncStatus('Ошибка: ' + syncMeta.error, 'err');
+  }
+  syncing = false;
+}
+async function pushOnly(){ // принудительная заливка локального состояния без слияния (после «Сброса»)
+  if(!syncCfg.token || !syncCfg.enabled) return;
+  try{ const remote = await ghGetFile(); await ghPutFile(JSON.stringify(state), remote ? remote.sha : undefined); syncMeta.lastOK = Date.now(); saveSyncMeta(); syncDot('ok', 'Синхронизировано'); }
+  catch(e){ syncMeta.error = String(e.message || e); saveSyncMeta(); syncDot('err', syncMeta.error); }
+}
+function scheduleSync(){
+  if(!syncCfg.token || !syncCfg.enabled || syncing) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => doSync(false), 3000);
 }
 
 /* ==================== события ==================== */
@@ -835,10 +988,10 @@ els.txForm.addEventListener('submit', e => {
   const comment = els.txComment.value.trim();
   if(editingId){
     const t = state.transactions.find(x => x.id === editingId);
-    if(t) Object.assign(t, {type: formType, amount, categoryId, date, comment});
+    if(t) Object.assign(t, {type: formType, amount, categoryId, date, comment, u: Date.now()});
     cancelEdit();
   }else{
-    state.transactions.push({id: uid(), type: formType, amount, categoryId, date, comment});
+    state.transactions.push({id: uid(), type: formType, amount, categoryId, date, comment, u: Date.now()});
     els.txForm.reset();
     renderTxFormDefaults();
   }
@@ -852,7 +1005,7 @@ els.catForm.addEventListener('submit', e => {
   if(!name) return;
   const usedColors = new Set(state.categories.map(c => c.color));
   const color = PALETTE.find(c => !usedColors.has(c)) || PALETTE[state.categories.length % PALETTE.length];
-  state.categories.push({id: uid(), name, type: formType, color});
+  state.categories.push({id: uid(), name, type: formType, color, u: Date.now()});
   els.catName.value = '';
   saveState();
   fillCategorySelect(els.txCategory, formType);
@@ -871,7 +1024,7 @@ els.plForm.addEventListener('submit', e => {
   const name = els.plName.value.trim();
   if(amount === null || !name){ alert('Введите название и корректную сумму.'); return; }
   const kind = els.plFreq.value;
-  const p = {id: uid(), name, amount, categoryId: els.plCategory.value, kind, next: null};
+  const p = {id: uid(), name, amount, categoryId: els.plCategory.value, kind, next: null, u: Date.now()};
   if(kind === 'monthly'){
     p.day = Math.min(31, Math.max(1, parseInt(($('plDay') || {}).value, 10) || 1));
   }else if(kind === 'weekly'){
@@ -899,14 +1052,43 @@ els.importInput.addEventListener('change', () => {
   els.importInput.value = '';
 });
 els.resetBtn.addEventListener('click', () => {
-  if(confirm('Все данные будут удалены безвозвратно. Экспортируйте бэкап, если он нужен. Удалить всё?')){
+  if(confirm('Все данные будут удалены безвозвратно на ВСЕХ устройствах (после синхронизации). Экспортируйте бэкап, если он нужен. Удалить всё?')){
+    clearTimeout(syncTimer);
     localStorage.removeItem(STORAGE_KEY);
     state = defaultState();
     viewMonth = monthKey(new Date());
     cancelEdit();
     saveState(); renderAll();
+    if(syncCfg.enabled){ syncing = true; pushOnly().finally(() => { syncing = false; }); }
   }
 });
+
+function readSyncForm(){
+  syncCfg.token = $('syncToken').value.trim();
+  syncCfg.owner = $('syncOwner').value.trim() || SYNC_DEFAULTS.owner;
+  syncCfg.repo = $('syncRepo').value.trim() || SYNC_DEFAULTS.repo;
+  syncCfg.path = $('syncPath').value.trim() || SYNC_DEFAULTS.path;
+  syncCfg.enabled = !!syncCfg.token;
+  saveSyncCfg();
+}
+$('syncBtn').addEventListener('click', () => {
+  $('syncToken').value = syncCfg.token;
+  $('syncOwner').value = syncCfg.owner;
+  $('syncRepo').value = syncCfg.repo;
+  $('syncPath').value = syncCfg.path;
+  syncStatus(
+    syncMeta.error ? 'Последняя ошибка: ' + syncMeta.error :
+    syncMeta.lastOK ? 'Последняя синхронизация: ' + new Date(syncMeta.lastOK).toLocaleString('ru-RU') :
+    'Синхронизация ещё не выполнялась.',
+    syncMeta.error ? 'err' : 'muted');
+  $('syncOverlay').hidden = false;
+});
+$('syncClose').addEventListener('click', () => { $('syncOverlay').hidden = true; });
+$('syncOverlay').addEventListener('click', e => { if(e.target === $('syncOverlay')) $('syncOverlay').hidden = true; });
+$('syncSave').addEventListener('click', () => { readSyncForm(); syncStatus('Сохранено. Идёт синхронизация…', 'muted'); doSync(true); });
+$('syncNow').addEventListener('click', () => { readSyncForm(); doSync(true); });
+document.addEventListener('visibilitychange', () => { if(!document.hidden) doSync(false); });
+setInterval(() => { if(!document.hidden && syncCfg.enabled) doSync(false); }, 120000);
 
 /* ==================== инициализация ==================== */
 function renderAll(){
@@ -922,6 +1104,9 @@ fillCategorySelect(els.plCategory, 'expense');
 renderTxFormDefaults();
 renderPlannedFreqDetail();
 renderAll();
+syncDot(syncCfg.enabled ? (syncMeta.error ? 'err' : 'ok') : 'off',
+  syncCfg.enabled ? (syncMeta.error || 'Синхронизация включена') : 'Синхронизация не настроена');
+if(syncCfg.enabled) doSync(false);
 </script>
 </body>
 </html>
