@@ -112,6 +112,10 @@
   .pl-item:last-child{border-bottom:none;}
   .pl-name{font-weight:600;}
   .pl-meta{color:var(--muted); font-size:12px;}
+  .pl-edit{grid-template-columns:minmax(140px,1fr) minmax(100px,130px) minmax(140px,160px); align-items:end;}
+  .pl-edit label{margin:0; min-width:0;}
+  .pl-edit input{width:100%;}
+  .pl-edit-actions{grid-column:1 / -1; display:flex; justify-content:flex-end; gap:8px;}
   .badge{display:inline-block; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:600;}
   .badge.soon{background:#fdf0e8; color:var(--expense);}
   .badge.far{background:#eef1f4; color:var(--muted);}
@@ -153,6 +157,7 @@
     .tx-item{grid-template-columns:1fr auto; gap:6px 10px; padding:10px 2px;}
     .tx-date{grid-column:1 / -1; margin-bottom:-4px;}
     .pl-item{grid-template-columns:1fr auto; gap:6px 10px;}
+    .pl-item.pl-edit{grid-template-columns:1fr;}
     .pl-item .tx-actions{grid-column:1 / -1; justify-content:flex-end;}
     .budget-top{flex-wrap:wrap;}
     .budget-top input{width:100px; margin-left:auto;}
@@ -408,6 +413,7 @@ normalizeState();
 let viewMonth = monthKey(new Date());   // 'YYYY-MM'
 let formType = 'expense';               // тип в форме операции
 let editingId = null;                   // редактируемая операция
+let editingPlannedId = null;
 
 /* ==================== helpers ==================== */
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
@@ -797,6 +803,17 @@ function renderPlanned(){
   }
   const today = todayStr();
   els.plannedList.innerHTML = list.map(p => {
+    if(p.id === editingPlannedId){
+      return `<form class="pl-item pl-edit" data-editpl="${p.id}">
+        <label>Название<input name="name" type="text" maxlength="60" value="${esc(p.name)}" required></label>
+        <label>Сумма, ₽<input name="amount" type="text" inputmode="decimal" value="${p.amount}" required></label>
+        <label>Дата следующего платежа<input name="next" type="date" value="${esc(p.next)}" required></label>
+        <div class="pl-edit-actions">
+          <button type="submit" class="primary">Сохранить</button>
+          <button type="button" data-cancel-edit>Отмена</button>
+        </div>
+      </form>`;
+    }
     const c = catById(p.categoryId);
     const d = daysUntil(p.next);
     const badge = p.next < today ? '<span class="badge soon">просрочен</span>'
@@ -809,14 +826,43 @@ function renderPlanned(){
       </div>
       <div class="tx-amount neg">−${fmtMoney(p.amount)}</div>
       <div class="tx-actions">
+        <button data-edit="${p.id}" title="Изменить название, дату и сумму">Изменить</button>
         <button class="primary" data-pay="${p.id}" title="Создать расход сегодняшним числом и перенести дату">Оплатить</button>
         <button class="icon" data-delpl="${p.id}" title="Удалить">✕</button>
       </div>
     </div>`;
   }).join('');
+  els.plannedList.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+    editingPlannedId = b.dataset.edit;
+    renderPlanned();
+  }));
+  els.plannedList.querySelectorAll('[data-cancel-edit]').forEach(b => b.addEventListener('click', () => {
+    editingPlannedId = null;
+    renderPlanned();
+  }));
+  els.plannedList.querySelectorAll('[data-editpl]').forEach(form => form.addEventListener('submit', e => {
+    e.preventDefault();
+    const p = state.planned.find(x => x.id === form.dataset.editpl);
+    if(!p) return;
+    const name = form.elements.name.value.trim();
+    const amount = parseAmount(form.elements.amount.value);
+    const next = form.elements.next.value;
+    if(!name || amount === null || !next){ alert('Введите название, корректную сумму и дату.'); return; }
+    p.name = name;
+    p.amount = amount;
+    p.next = next;
+    if(p.kind === 'monthly') p.day = Number(next.slice(8, 10));
+    else if(p.kind === 'weekly') p.weekday = new Date(next + 'T00:00:00').getDay() || 7;
+    else if(p.kind === 'yearly') p.yearly = next.slice(5);
+    else p.date = next;
+    p.u = Date.now();
+    editingPlannedId = null;
+    saveState(); renderPlanned();
+  }));
   els.plannedList.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => payPlanned(b.dataset.pay)));
   els.plannedList.querySelectorAll('[data-delpl]').forEach(b => b.addEventListener('click', () => {
     if(confirm('Удалить плановый платёж?')){
+      if(editingPlannedId === b.dataset.delpl) editingPlannedId = null;
       state.tomb[b.dataset.delpl] = Date.now();
       state.planned = state.planned.filter(p => p.id !== b.dataset.delpl);
       saveState(); renderPlanned();
