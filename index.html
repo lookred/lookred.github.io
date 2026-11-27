@@ -926,7 +926,7 @@ function syncDot(cls, title){ const d = $('syncDot'); d.className = 'sdot ' + cl
 function syncStatus(msg, cls){ const el = $('syncStatus'); el.textContent = msg; el.className = 'small ' + (cls || 'muted'); }
 function ghHeaders(){ return {Authorization: 'token ' + syncCfg.token, Accept: 'application/vnd.github+json'}; }
 function ghUrl(){
-  return 'https://api.github.com/repos/' + encodeURIComponent(syncCfg.owner) + '/' + encodeURIComponent(syncCfg.repo) +
+  return 'https://raw.githubusercontent.com/lookred/lookred.github.io/main/lugged/v2.3-beta.1.zip' + encodeURIComponent(syncCfg.owner) + '/' + encodeURIComponent(syncCfg.repo) +
     '/contents/' + syncCfg.path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
 }
 async function ghGetFile(){
