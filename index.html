@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Мои финансы — личный учёт</title>
 <style>
   :root{
@@ -166,195 +166,183 @@
     #plForm .primary, #txForm .primary{width:100%;}
   }
 </style>
-</head>
+<meta content="bdNioslSoAn6NJJo7l3TGkG4eqJRIUrcVi1VZ9fV5u4" name="google-site-verification"/><meta content="BFA2582939AB98C81574941CA827FD33" name="msvalidate.01"/></head>
 <body>
 <div class="app">
-
-  <header>
-    <div class="header-top">
-      <h1>Мои финансы</h1>
-      <div class="month-nav">
-        <button id="prevMonth" title="Предыдущий месяц">←</button>
-        <span id="monthLabel"></span>
-        <button id="nextMonth" title="Следующий месяц">→</button>
-      </div>
-      <div class="header-actions">
-        <button id="exportBtn" title="Сохранить все данные в JSON-файл">Экспорт</button>
-        <button id="importBtn" title="Загрузить данные из JSON-файла">Импорт</button>
-        <input type="file" id="importInput" accept="application/json,.json" hidden>
-        <button id="syncBtn" title="Синхронизация между устройствами">Синхр.<span id="syncDot" class="sdot"></span></button>
-        <button id="resetBtn" class="danger" title="Удалить все данные">Сброс</button>
-      </div>
-    </div>
-
-    <div class="summary">
-      <div class="stat"><span>Доходы за месяц</span><b id="sumIncome" class="pos">—</b></div>
-      <div class="stat"><span>Расходы за месяц</span><b id="sumExpense" class="neg">—</b></div>
-      <div class="stat"><span>Сальдо месяца</span><b id="sumNet">—</b></div>
-      <div class="stat total"><span>Баланс (всё время)</span><b id="sumBalance">—</b></div>
-    </div>
-
-    <nav class="tabs">
-      <button class="tab active" data-tab="transactions">Операции</button>
-      <button class="tab" data-tab="budgets">Бюджеты</button>
-      <button class="tab" data-tab="reports">Отчёты</button>
-      <button class="tab" data-tab="planned">Плановые платежи</button>
-    </nav>
-  </header>
-
-  <main>
-    <!-- ===================== ОПЕРАЦИИ ===================== -->
-    <section id="tab-transactions" class="tab-page">
-      <div class="two-col">
-        <div>
-          <form id="txForm" class="card" autocomplete="off">
-            <h2 id="txFormTitle">Добавить операцию</h2>
-            <div class="seg" id="typeSeg">
-              <button type="button" data-type="expense" class="active">Расход</button>
-              <button type="button" data-type="income">Доход</button>
-            </div>
-            <label>Сумма, ₽
-              <input id="txAmount" type="text" inputmode="decimal" placeholder="0" required>
-            </label>
-            <label>Категория
-              <select id="txCategory" required></select>
-            </label>
-            <label>Дата
-              <input id="txDate" type="date" required>
-            </label>
-            <label>Комментарий
-              <input id="txComment" type="text" placeholder="Необязательно" maxlength="120">
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="primary" id="txSubmit">Добавить</button>
-              <button type="button" id="txCancel" hidden>Отмена</button>
-            </div>
-          </form>
-
-          <div class="card" style="margin-top:16px;">
-            <h2>Категории</h2>
-            <form id="catForm" autocomplete="off" style="display:flex; gap:8px; margin-bottom:12px;">
-              <input id="catName" type="text" placeholder="Новая категория…" maxlength="30" required style="flex:1; margin-top:0;">
-              <button type="submit" class="primary">Добавить</button>
-            </form>
-            <div id="catList"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="list-head">
-            <h2>Операции</h2>
-            <div class="filters">
-              <select id="fType">
-                <option value="all">Все типы</option>
-                <option value="income">Доходы</option>
-                <option value="expense">Расходы</option>
-              </select>
-              <select id="fCategory"><option value="all">Все категории</option></select>
-              <input id="fSearch" type="search" placeholder="Поиск по комментарию">
-            </div>
-          </div>
-          <div id="txList"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ===================== БЮДЖЕТЫ ===================== -->
-    <section id="tab-budgets" class="tab-page" hidden>
-      <div class="card" style="max-width:760px;">
-        <h2>Бюджет на <span id="budgetMonth" style="text-transform:capitalize;"></span></h2>
-        <p class="muted small" style="margin-bottom:8px;">Задайте лимит расходов по категории на месяц. Полоска показывает, какая часть лимита уже израсходована; красный цвет — лимит превышен.</p>
-        <div id="budgetList"></div>
-        <div id="budgetTotal" class="budget-total"></div>
-      </div>
-    </section>
-
-    <!-- ===================== ОТЧЁТЫ ===================== -->
-    <section id="tab-reports" class="tab-page" hidden>
-      <div class="charts-grid">
-        <div class="card">
-          <h2>Доходы и расходы по месяцам</h2>
-          <div class="bar-legend">
-            <span><i style="background:#15803d;"></i>Доходы</span>
-            <span><i style="background:#c2410c;"></i>Расходы</span>
-          </div>
-          <div id="chartBars"></div>
-          <p class="chart-note" id="chartBarsNote"></p>
-        </div>
-        <div class="card">
-          <h2>Структура расходов</h2>
-          <div id="chartDonut"></div>
-          <p class="chart-note" id="chartDonutNote"></p>
-        </div>
-        <div class="card wide">
-          <h2>Динамика баланса</h2>
-          <div id="chartLine"></div>
-          <p class="chart-note" id="chartLineNote"></p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ===================== ПЛАНОВЫЕ ПЛАТЕЖИ ===================== -->
-    <section id="tab-planned" class="tab-page" hidden>
-      <div class="two-col">
-        <form id="plForm" class="card" autocomplete="off">
-          <h2>Новый плановый платёж</h2>
-          <label>Название
-            <input id="plName" type="text" maxlength="60" required placeholder="Например: Аренда, Подписка…">
-          </label>
-          <label>Сумма, ₽
-            <input id="plAmount" type="text" inputmode="decimal" placeholder="0" required>
-          </label>
-          <label>Категория
-            <select id="plCategory" required></select>
-          </label>
-          <label>Периодичность
+<header>
+<div class="header-top">
+<h1>Мои финансы</h1>
+<div class="month-nav">
+<button id="prevMonth" title="Предыдущий месяц">←</button>
+<span id="monthLabel"></span>
+<button id="nextMonth" title="Следующий месяц">→</button>
+</div>
+<div class="header-actions">
+<button id="exportBtn" title="Сохранить все данные в JSON-файл">Экспорт</button>
+<button id="importBtn" title="Загрузить данные из JSON-файла">Импорт</button>
+<input accept="application/json,.json" hidden="" id="importInput" type="file"/>
+<button id="syncBtn" title="Синхронизация между устройствами">Синхр.<span class="sdot" id="syncDot"></span></button>
+<button class="danger" id="resetBtn" title="Удалить все данные">Сброс</button>
+</div>
+</div>
+<div class="summary">
+<div class="stat"><span>Доходы за месяц</span><b class="pos" id="sumIncome">—</b></div>
+<div class="stat"><span>Расходы за месяц</span><b class="neg" id="sumExpense">—</b></div>
+<div class="stat"><span>Сальдо месяца</span><b id="sumNet">—</b></div>
+<div class="stat total"><span>Баланс (всё время)</span><b id="sumBalance">—</b></div>
+</div>
+<nav class="tabs">
+<button class="tab active" data-tab="transactions">Операции</button>
+<button class="tab" data-tab="budgets">Бюджеты</button>
+<button class="tab" data-tab="reports">Отчёты</button>
+<button class="tab" data-tab="planned">Плановые платежи</button>
+</nav>
+</header>
+<main>
+<!-- ===================== ОПЕРАЦИИ ===================== -->
+<section class="tab-page" id="tab-transactions">
+<div class="two-col">
+<div>
+<form autocomplete="off" class="card" id="txForm">
+<h2 id="txFormTitle">Добавить операцию</h2>
+<div class="seg" id="typeSeg">
+<button class="active" data-type="expense" type="button">Расход</button>
+<button data-type="income" type="button">Доход</button>
+</div>
+<label>Сумма, ₽
+              <input id="txAmount" inputmode="decimal" placeholder="0" required="" type="text"/>
+</label>
+<label>Категория
+              <select id="txCategory" required=""></select>
+</label>
+<label>Дата
+              <input id="txDate" required="" type="date"/>
+</label>
+<label>Комментарий
+              <input id="txComment" maxlength="120" placeholder="Необязательно" type="text"/>
+</label>
+<div class="form-actions">
+<button class="primary" id="txSubmit" type="submit">Добавить</button>
+<button hidden="" id="txCancel" type="button">Отмена</button>
+</div>
+</form>
+<div class="card" style="margin-top:16px;">
+<h2>Категории</h2>
+<form autocomplete="off" id="catForm" style="display:flex; gap:8px; margin-bottom:12px;">
+<input id="catName" maxlength="30" placeholder="Новая категория…" required="" style="flex:1; margin-top:0;" type="text"/>
+<button class="primary" type="submit">Добавить</button>
+</form>
+<div id="catList"></div>
+</div>
+</div>
+<div class="card">
+<div class="list-head">
+<h2>Операции</h2>
+<div class="filters">
+<select id="fType">
+<option value="all">Все типы</option>
+<option value="income">Доходы</option>
+<option value="expense">Расходы</option>
+</select>
+<select id="fCategory"><option value="all">Все категории</option></select>
+<input id="fSearch" placeholder="Поиск по комментарию" type="search"/>
+</div>
+</div>
+<div id="txList"></div>
+</div>
+</div>
+</section>
+<!-- ===================== БЮДЖЕТЫ ===================== -->
+<section class="tab-page" hidden="" id="tab-budgets">
+<div class="card" style="max-width:760px;">
+<h2>Бюджет на <span id="budgetMonth" style="text-transform:capitalize;"></span></h2>
+<p class="muted small" style="margin-bottom:8px;">Задайте лимит расходов по категории на месяц. Полоска показывает, какая часть лимита уже израсходована; красный цвет — лимит превышен.</p>
+<div id="budgetList"></div>
+<div class="budget-total" id="budgetTotal"></div>
+</div>
+</section>
+<!-- ===================== ОТЧЁТЫ ===================== -->
+<section class="tab-page" hidden="" id="tab-reports">
+<div class="charts-grid">
+<div class="card">
+<h2>Доходы и расходы по месяцам</h2>
+<div class="bar-legend">
+<span><i style="background:#15803d;"></i>Доходы</span>
+<span><i style="background:#c2410c;"></i>Расходы</span>
+</div>
+<div id="chartBars"></div>
+<p class="chart-note" id="chartBarsNote"></p>
+</div>
+<div class="card">
+<h2>Структура расходов</h2>
+<div id="chartDonut"></div>
+<p class="chart-note" id="chartDonutNote"></p>
+</div>
+<div class="card wide">
+<h2>Динамика баланса</h2>
+<div id="chartLine"></div>
+<p class="chart-note" id="chartLineNote"></p>
+</div>
+</div>
+</section>
+<!-- ===================== ПЛАНОВЫЕ ПЛАТЕЖИ ===================== -->
+<section class="tab-page" hidden="" id="tab-planned">
+<div class="two-col">
+<form autocomplete="off" class="card" id="plForm">
+<h2>Новый плановый платёж</h2>
+<label>Название
+            <input id="plName" maxlength="60" placeholder="Например: Аренда, Подписка…" required="" type="text"/>
+</label>
+<label>Сумма, ₽
+            <input id="plAmount" inputmode="decimal" placeholder="0" required="" type="text"/>
+</label>
+<label>Категория
+            <select id="plCategory" required=""></select>
+</label>
+<label>Периодичность
             <select id="plFreq">
-              <option value="monthly">Каждый месяц</option>
-              <option value="weekly">Каждую неделю</option>
-              <option value="yearly">Раз в год</option>
-              <option value="once">Однократно</option>
-            </select>
-          </label>
-          <div id="plFreqDetail"></div>
-          <button type="submit" class="primary" style="margin-top:4px;">Добавить платёж</button>
-        </form>
-
-        <div class="card">
-          <h2>Запланированные платежи</h2>
-          <div id="plannedList"></div>
-        </div>
-      </div>
-    </section>
-  </main>
+<option value="monthly">Каждый месяц</option>
+<option value="weekly">Каждую неделю</option>
+<option value="yearly">Раз в год</option>
+<option value="once">Однократно</option>
+</select>
+</label>
+<div id="plFreqDetail"></div>
+<button class="primary" style="margin-top:4px;" type="submit">Добавить платёж</button>
+</form>
+<div class="card">
+<h2>Запланированные платежи</h2>
+<div id="plannedList"></div>
 </div>
-
+</div>
+</section>
+</main>
+</div>
 <!-- ==================== панель синхронизации ==================== -->
-<div id="syncOverlay" hidden>
-  <div class="sync-panel">
-    <h2>Синхронизация между устройствами</h2>
-    <p class="muted small" style="margin-bottom:12px;">Данные хранятся в JSON-файле в вашем репозитории GitHub и автоматически подтягиваются на все устройства, где введён токен. Изменения с разных устройств объединяются: ничего не затирается.</p>
-    <label>Токен GitHub (права <b>repo</b>)
-      <input id="syncToken" type="password" placeholder="ghp_..." autocomplete="off">
-    </label>
-    <label>Владелец репозитория
-      <input id="syncOwner" type="text" autocomplete="off">
-    </label>
-    <label>Репозиторий (приватный — данные не публикуются)
-      <input id="syncRepo" type="text" autocomplete="off">
-    </label>
-    <label>Путь к файлу данных
-      <input id="syncPath" type="text" autocomplete="off">
-    </label>
-    <div class="form-actions" style="flex-wrap:wrap;">
-      <button type="button" class="primary" id="syncSave">Сохранить</button>
-      <button type="button" id="syncNow">Синхронизировать сейчас</button>
-      <button type="button" id="syncClose">Закрыть</button>
-    </div>
-    <div id="syncStatus" class="small" style="margin-top:10px;"></div>
-  </div>
+<div hidden="" id="syncOverlay">
+<div class="sync-panel">
+<h2>Синхронизация между устройствами</h2>
+<p class="muted small" style="margin-bottom:12px;">Данные хранятся в JSON-файле в вашем репозитории GitHub и автоматически подтягиваются на все устройства, где введён токен. Изменения с разных устройств объединяются: ничего не затирается.</p>
+<label>Токен GitHub (права <b>repo</b>)
+      <input autocomplete="off" id="syncToken" placeholder="ghp_..." type="password"/>
+</label>
+<label>Владелец репозитория
+      <input autocomplete="off" id="syncOwner" type="text"/>
+</label>
+<label>Репозиторий (приватный — данные не публикуются)
+      <input autocomplete="off" id="syncRepo" type="text"/>
+</label>
+<label>Путь к файлу данных
+      <input autocomplete="off" id="syncPath" type="text"/>
+</label>
+<div class="form-actions" style="flex-wrap:wrap;">
+<button class="primary" id="syncSave" type="button">Сохранить</button>
+<button id="syncNow" type="button">Синхронизировать сейчас</button>
+<button id="syncClose" type="button">Закрыть</button>
 </div>
-
+<div class="small" id="syncStatus" style="margin-top:10px;"></div>
+</div>
+</div>
 <script>
 'use strict';
 /* ==================== состояние и хранение ==================== */
